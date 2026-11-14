@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Peta Lelang Rumah</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root { --bg:#fff; --fg:#1d2733; --muted:#66727f; --line:#dde3ea; --accent:#0b6bcb; --panel:#f7f9fb;
+          --hi:#b91c1c; --mid:#b45309; --ok:#15803d; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg:#16191d; --fg:#e6e9ed; --muted:#9aa4ae; --line:#2c333b; --accent:#5aa9ff; --panel:#1d2126; --hi:#f87171; --mid:#fbbf24; --ok:#4ade80; } }
+  :root[data-theme="dark"] { --bg:#16191d; --fg:#e6e9ed; --muted:#9aa4ae; --line:#2c333b; --accent:#5aa9ff; --panel:#1d2126; --hi:#f87171; --mid:#fbbf24; --ok:#4ade80; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--fg); font:13px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  #app { display:flex; height:100%; }
+  #side { width:360px; min-width:360px; display:flex; flex-direction:column; border-right:1px solid var(--line); background:var(--panel); }
+  #side header { padding:10px 12px; border-bottom:1px solid var(--line); display:flex; align-items:center; gap:8px; }
+  #side header h1 { font-size:15px; margin:0; flex:1; }
+  #side .scroll { overflow:auto; flex:1; }
+  details { border-bottom:1px solid var(--line); }
+  summary { padding:8px 12px; cursor:pointer; font-weight:600; user-select:none; }
+  .sec { padding:2px 12px 10px; display:grid; gap:6px; }
+  .row { display:flex; gap:6px; align-items:center; }
+  .row label { flex:1; color:var(--muted); }
+  input[type=number], input[type=text], select { width:100%; padding:4px 6px; border:1px solid var(--line); border-radius:4px; background:var(--bg); color:var(--fg); font:inherit; }
+  .row input[type=number] { width:78px; }
+  .chk { display:flex; align-items:center; gap:6px; }
+  button { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:4px; background:var(--bg); color:var(--fg); cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .hint { color:var(--muted); font-size:12px; }
+  .rules { font-size:12px; color:var(--muted); padding:8px 12px; border-bottom:1px solid var(--line); }
+  .rules b { color:var(--fg); }
+  #count { padding:6px 12px; color:var(--muted); border-bottom:1px solid var(--line); }
+  #list { list-style:none; margin:0; padding:0; }
+  #list li { padding:7px 10px; border-bottom:1px solid var(--line); cursor:pointer; display:flex; gap:8px; }
+  #list li:hover { background:var(--bg); }
+  #list img { width:72px; height:54px; object-fit:cover; border-radius:4px; background:var(--line); flex:none; }
+  #list .b { flex:1; min-width:0; } #list .p { font-weight:600; } #list .s { color:var(--muted); font-size:12px; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:0 5px; border-radius:8px; color:#fff; margin-right:3px; vertical-align:1px; }
+  .tA { background:#2563eb; } .tB { background:#9333ea; } .tC { background:#64748b; } .tQ { background:#9ca3af; }
+  .rh { color:var(--hi); font-weight:600; } .rm { color:var(--mid); }
+  #map { flex:1; }
+  .pop { color:#1d2733; } .pop h3 { margin:0 0 4px; font-size:13px; } .pop .m { color:#555; }
+  .pop table { border-collapse:collapse; margin:4px 0; width:100%; } .pop td { padding:1px 6px 1px 0; vertical-align:top; }
+  .pop td:first-child { color:#66727f; white-space:nowrap; }
+  .pop ul.risk { margin:4px 0; padding-left:16px; max-height:170px; overflow:auto; } .pop ul.risk li { margin:2px 0; }
+  .pop .lv-tinggi { color:#b91c1c; } .pop .lv-sedang { color:#b45309; } .pop .lv-info { color:#4b5563; }
+  .pop .photos { display:flex; gap:4px; overflow-x:auto; margin-bottom:6px; } .pop .photos img { height:84px; border-radius:4px; }
+  .pop a { margin-right:8px; }
+  .legend { background:#fff; color:#222; padding:6px 8px; border-radius:4px; box-shadow:0 1px 4px #0003; font-size:12px; line-height:1.6; }
+  .sym { display:inline-block; width:10px; height:10px; margin-right:5px; vertical-align:middle; border:1px solid #fff; box-shadow:0 0 0 1px #0003; }
+  .sym.c { border-radius:50%; } .sym.d { transform:rotate(45deg) scale(.85); }
+  .sym.t { width:0; height:0; border:6px solid transparent; border-bottom:10px solid var(--c); border-top:0; box-shadow:none; }
+  .leaflet-tooltip.hov-tip { padding:0; border:0; border-radius:8px; overflow:hidden; box-shadow:0 4px 14px #0004; }
+  .hov { width:240px; color:#1d2733; background:#fff; font:12px/1.35 system-ui,sans-serif; white-space:normal; }
+  .hov img { display:block; width:240px; height:135px; object-fit:cover; background:#e5e7eb; }
+  .hov .hb { padding:6px 8px 7px; } .hov b { font-size:14px; } .hov .m { color:#66727f; }
+  .reg { display:grid; gap:1px; max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:4px; background:var(--bg); padding:2px 6px; }
+  .reg .n { color:var(--muted); font-size:11px; margin-left:auto; }
+  #toggleSide { display:none; }
+  @media (max-width: 760px) {
+    #side { position:absolute; z-index:1000; height:100%; width:90vw; min-width:0; transform:translateX(-100%); transition:transform .2s; }
+    #side.open { transform:none; }
+    #toggleSide { display:block; position:absolute; z-index:1001; top:10px; left:54px; }
+    .legend { font-size:10px; line-height:1.4; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <header><h1>Peta Lelang Rumah</h1><button id="theme" title="Ganti tema">◐</button></header>
+    <div class="scroll">
+      <div class="rules">Sumber: <b>lelang.go.id</b> (DJKN). Setor uang jaminan paling lambat H-1, menang = <b>lunas maks 5 hari kerja</b>
+        (telat = jaminan hangus), dijual <b>apa adanya</b>. Kas = harga + bea lelang 2% + BPHTB 5% di atas NPOPTKP + ±1% lain.</div>
+      <details open><summary>Filter</summary><div class="sec">
+        <div class="row"><label>Kategori</label>
+          <span class="chk"><input type="checkbox" id="f_rumah" checked>rumah</span>
+          <span class="chk"><input type="checkbox" id="f_tanah" checked>tanah</span></div>
+        <div class="row"><label>Prioritas</label><select id="f_prio">
+          <option value="">semua</option><option value="A">A saja</option><option value="AB">A + B</option></select></div>
+        <div class="row"><label title="Lolos kalau salah satu terpenuhi">Dekat tol Jatiwaringin ≤ km</label><input type="number" id="f_jw" step="0.5" placeholder="km"></div>
+        <div class="row"><label title="Perkiraan transum jam padat">atau ke Manggala ≤ menit</label><input type="number" id="f_tm" step="5" placeholder="mnt"></div>
+        <div class="row"><label title="Perkiraan dari iklan rumah123 sekitar; kalau tidak ada pembanding dipakai nilai limit">Maks nilai pasar rumah (jt)</label><input type="number" id="f_pasar" step="100" placeholder="jt"></div>
+        <div class="row"><label>Maks nilai limit tanah (jt)</label><input type="number" id="f_tanahmax" step="50" placeholder="jt"></div>
+        <div class="row"><label>Nilai limit (jt)</label><input type="number" id="f_lmin" placeholder="min" step="50"><input type="number" id="f_lmax" placeholder="maks" step="50"></div>
+        <div class="row"><label title="Tawaran menang di atas nilai limit, untuk hitung kas">Asumsi menang di limit + %</label><input type="number" id="f_prem" step="5" placeholder="%"></div>
+        <div class="row"><label>Maks kas tunai total (jt)</label><input type="number" id="f_kas" step="50" placeholder="jt"></div>
+        <div class="row"><label>LT min (m²)</label><input type="number" id="f_lt" placeholder="m²"></div>
+        <div class="row"><label>Sisa hari setor jaminan ≥</label><input type="number" id="f_days" placeholder="hari"></div>
+        <div class="row"><label>Masuk ≤ hari terakhir</label><input type="number" id="f_new" placeholder="hari"></div>
+        <span class="chk"><input type="checkbox" id="f_bj">sembunyikan RT tercatat banjir (DKI)</span>
+        <span class="chk"><input type="checkbox" id="f_hi">sembunyikan lot dengan risiko tinggi</span>
+        <span class="chk"><input type="checkbox" id="f_shm">hanya SHM</span>
+        <span class="chk"><input type="checkbox" id="f_loc" checked>hanya yang lokasinya terbaca</span>
+        <input type="text" id="f_q" placeholder="cari teks: perumahan, kelurahan, bank…">
+        <div class="row"><label>Urutkan</label><select id="sort">
+          <option value="prio">prioritas lokasi</option><option value="limit">nilai limit termurah</option>
+          <option value="kas">kas termurah</option><option value="disk">paling murah vs pasar</option>
+          <option value="batas">batas setor terdekat</option><option value="views">paling sepi peminat</option>
+          <option value="baru">paling baru masuk</option></select></div>
+        <div class="row"><button id="reset">Reset filter</button><button id="csv">Unduh CSV yang tampil</button></div>
+      </div></details>
+      <details open><summary>Kota / kabupaten</summary><div class="sec"><div class="reg" id="reg"></div></div></details>
+      <details><summary>Layer</summary><div class="sec" id="layers"></div></details>
+      <div id="count"></div>
+      <ul id="list"></ul>
+    </div>
+  </aside>
+  <button id="toggleSide">☰ Daftar</button>
+  <div id="map"></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  for (const f of ["meta", "lelang", "osm"]) document.write(`<script src="data/${f}.js?v=${Date.now()}"><\/script>`);
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const META = window.DATA_META || {}, LOTS = window.DATA_LELANG || [], OSM = window.DATA_OSM || {};
+const store = { get(k,d){ try { const v = localStorage.getItem("lelang_"+k); return v===null?d:JSON.parse(v); } catch(e){ return d; } },
+                set(k,v){ try { localStorage.setItem("lelang_"+k, JSON.stringify(v)); } catch(e){} } };
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
+const rp = v => !v ? "?" : v >= 1e9 ? "Rp " + (v/1e9).toLocaleString("id-ID",{maximumFractionDigits:2}) + " M" : "Rp " + Math.round(v/1e6).toLocaleString("id-ID") + " jt";
+const kotaName = k => (k || "?").replace(/^KOTA ADM\. /, "").replace(/^KOTA /, "Kota ").replace(/^KAB\. /, "Kab. ").replace(/\b([A-Z])([A-Z]+)\b/g, (m, a, b) => a + b.toLowerCase());
+
+// ---------- tema ----------
+const applyTheme = t => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+applyTheme(store.get("theme", null));
+$("theme").onclick = () => { const cur = document.documentElement.dataset.theme;
+  const dark = cur ? cur === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  const nt = dark ? "light" : "dark"; applyTheme(nt); store.set("theme", nt); };
+$("toggleSide").onclick = () => $("side").classList.toggle("open");
+
+// ---------- peta ----------
+// Satu canvas untuk semua vektor supaya hover/klik tidak tertutup canvas layer lain.
+const canvas = L.canvas({ padding:0.5, tolerance:4 });
+L.Canvas.include({ _updateShape(layer) {
+  if (!this._drawing || layer._empty()) return;
+  const p = layer._point, ctx = this._ctx, r = Math.max(Math.round(layer._radius), 1), s = layer.options.shape;
+  ctx.beginPath();
+  if (s === "diamond") { const d = r*1.4; ctx.moveTo(p.x, p.y-d); ctx.lineTo(p.x+d, p.y); ctx.lineTo(p.x, p.y+d); ctx.lineTo(p.x-d, p.y); ctx.closePath(); }
+  else if (s === "tri") { const d = r*1.35; ctx.moveTo(p.x, p.y-d); ctx.lineTo(p.x+d, p.y+d*0.8); ctx.lineTo(p.x-d, p.y+d*0.8); ctx.closePath(); }
+  else ctx.rect(p.x-r, p.y-r, r*2, r*2);
+  this._fillStroke(ctx, layer);
+} });
+const Shape = L.CircleMarker.extend({ _updatePath() { this._renderer._updateShape(this); } });
+const map = L.map("map", { renderer:canvas }).setView([-6.235, 106.86], 12);
+const esri = svc => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile/{z}/{y}/{x}`, { maxZoom:19, attribution:"© Esri" });
+const base = { "Jalan (Esri)": esri("World_Street_Map"), "Satelit (Esri)": esri("World_Imagery"),
+  "Terang (Esri)": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, maxNativeZoom:16, attribution:"© Esri" }) };
+(base[store.get("base", "Jalan (Esri)")] || base["Jalan (Esri)"]).addTo(map);
+L.control.layers(base, null, { position:"topright" }).addTo(map);
+map.on("baselayerchange", e => store.set("base", e.name));
+L.control.scale({ imperial:false }).addTo(map);
+
+const PCOL = { A:"#2563eb", B:"#9333ea", C:"#94a3b8", "?":"#cbd5e1" };
+const ST_COL = { KRL:"#16a34a", LRT:"#ca8a04", MRT:"#111827", "KA Bandara":"#6b7280", "Kereta Cepat":"#7c2d12" };
+const C_BRT = "#0891b2", C_TOL = "#a16207";
+const BJ_COL = { "Sangat Terdampak":"#7f1d1d", "Terdampak Berat":"#dc2626", "Terdampak Sedang":"#f97316", "Terdampak Ringan":"#facc15", "Tidak Terdampak":"#93c5fd" };
+const nHi = h => h.risiko.filter(r => r[0] === "tinggi").length, nMid = h => h.risiko.filter(r => r[0] === "sedang").length;
+const premium = () => (parseFloat($("f_prem").value) || 0) / 100;
+function kas(h) { const p = h.limit * (1 + premium()); return p * 1.03 + 0.05 * Math.max(p - h.npoptkp, 0); }
+const pasarOf = h => h.pasar ? h.pasar.est : null;
+const thumb = (h, size=400) => h.foto && h.foto.length ? `${h.foto[0]}/${size}` : "";
+
+// ---------- layer statis ----------
+const zoneLayer = L.layerGroup();
+if (META.tol_jw) {
+  L.circle(META.tol_jw, { radius:3000, color:"#2563eb", weight:2, fillOpacity:0.04, dashArray:"6 4", interactive:false }).addTo(zoneLayer);
+  L.circleMarker(META.tol_jw, { radius:7, color:"#fff", weight:2, fillColor:"#2563eb", fillOpacity:1 }).bindTooltip("Tol Jatiwaringin (radius 3 km)").addTo(zoneLayer);
+  L.circleMarker(META.manggala, { radius:8, color:"#fff", weight:2, fillColor:"#db2777", fillOpacity:1 }).bindTooltip("Manggala Wanabakti (tujuan transum)").addTo(zoneLayer);
+}
+function shapes(pts, color, r, shape, label) { const g = L.layerGroup();
+  for (const p of pts) new Shape([p.lat, p.lon], { radius:r, color:"#fff", weight:1.5, fillColor:typeof color === "function" ? color(p) : color, fillOpacity:1, shape })
+    .bindTooltip(label(p)).addTo(g);
+  return g; }
+let banjirLayer = null;
+function loadScript(src) { return new Promise((ok, err) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = err; document.head.appendChild(s); }); }
+async function getBanjir() {
+  if (banjirLayer) return banjirLayer;
+  await loadScript("data/banjir_rt.js");
+  banjirLayer = L.geoJSON(window.DATA_BANJIR, { renderer:canvas,
+    style: f => ({ color:BJ_COL[f.properties.kelas]||"#93c5fd", weight:1, fillColor:BJ_COL[f.properties.kelas]||"#93c5fd", fillOpacity:0.45 }),
+    onEachFeature: (f, l) => { const p = f.properties;
+      l.bindPopup(`<div class="pop"><h3>Banjir RT ${esc(p.rt)}/RW ${esc(p.rw)} ${esc(p.kel)}</h3>${esc(p.kelas)}<br>
+        Kejadian 2021/22/23/24: <b>${p.k.join(" / ")}</b><br><span class="m">BPBD DKI, hanya wilayah DKI.</span></div>`); } });
+  return banjirLayer;
+}
+const lotLayer = L.layerGroup().addTo(map);
+const LAYERS = [
+  { id:"lot", label:"Lot lelang (warna = prioritas)", color:PCOL.A, sym:"c", get:()=>lotLayer, on:true, fixed:true },
+  { id:"zona", label:"Tol Jatiwaringin 3 km + Manggala", color:"#db2777", sym:"c", get:()=>zoneLayer, on:true },
+  { id:"banjir", label:"Banjir per RT (BPBD DKI 2021–24)", color:"#dc2626", sym:"", get:getBanjir, on:false },
+  { id:"stasiun", label:`Stasiun KRL / LRT / MRT (${(OSM.stasiun||[]).length})`, color:ST_COL.KRL, sym:"", on:true,
+    get:()=>shapes(OSM.stasiun||[], p => ST_COL[p.j]||"#555", 5, "rect", p => `🚆 ${esc(p.j)} · ${esc(p.n)}`) },
+  { id:"brt", label:`Halte BRT TransJakarta (${(OSM.brt||[]).length})`, color:C_BRT, sym:"", on:false,
+    get:()=>shapes(OSM.brt||[], C_BRT, 3.5, "rect", p => `🚌 TJ ${esc(p.n)}`) },
+  { id:"tol", label:`Pintu / exit tol (${(OSM.tol||[]).length})`, color:C_TOL, sym:"d", on:false,
+    get:()=>shapes(OSM.tol||[], C_TOL, 3, "diamond", p => `🛣️ ${esc(p.j)}: ${esc(p.n)}`) },
+];
+const DRAW_ORDER = ["banjir", "zona", "brt", "tol", "stasiun", "lot"];
+const cache = {};
+function front(layer) { layer.eachLayer ? layer.eachLayer(front) : layer.bringToFront && layer.bringToFront(); }
+function reorder() { for (const id of DRAW_ORDER) { const l = cache[id]; if (l && map.hasLayer(l)) front(l); } }
+async function setLayer(L_, on) {
+  try { cache[L_.id] = cache[L_.id] || await L_.get(); } catch (e) { alert("Gagal memuat layer " + L_.label); return; }
+  if (on) cache[L_.id].addTo(map); else map.removeLayer(cache[L_.id]);
+  reorder();
+  const st = store.get("layers", {}); st[L_.id] = on; store.set("layers", st);
+}
+const layerState = store.get("layers", {});
+for (const L_ of LAYERS) {
+  const on = L_.fixed ? true : (L_.id in layerState ? layerState[L_.id] : L_.on);
+  const lab = document.createElement("label"); lab.className = "chk";
+  lab.innerHTML = `<input type="checkbox" ${on ? "checked" : ""}><span class="sym ${L_.sym}" style="background:${L_.color}"></span>${L_.label}`;
+  lab.querySelector("input").onchange = e => setLayer(L_, e.target.checked);
+  $("layers").appendChild(lab);
+  if (on) setLayer(L_, true);
+}
+const legend = L.control({ position:"bottomright" });
+legend.onAdd = () => { const d = L.DomUtil.create("div", "legend");
+  const c = (col, k="c", extra="") => `<span class="sym ${k}" style="background:${col};${extra}"></span>`;
+  d.innerHTML = `<b>Lot</b> ● rumah · ▲ tanah<br>${c(PCOL.A)}A: tol JW ≤ 3 km / Manggala ≤ 45 mnt<br>${c(PCOL.B)}B: sedikit di luar (≤ 1,5×)<br>
+    ${c(PCOL.C)}C: jauh<br>${c("#fff","c","box-shadow:0 0 0 2px #dc2626")}ada risiko tinggi<br>
+    <b>Lain</b><br>${c(ST_COL.KRL,"")}KRL ${c(ST_COL.LRT,"")}LRT ${c(ST_COL.MRT,"")}MRT<br>${c(C_BRT,"")}halte BRT ${c(C_TOL,"d")}tol`;
+  return d; };
+legend.addTo(map);
+
+// ---------- kota ----------
+const excl = new Set(store.get("excl", []));
+const KOTA = [...new Set(LOTS.map(h => h.kota))].sort((a, b) => (b.includes("JAKARTA") - a.includes("JAKARTA")) || a.localeCompare(b));
+$("reg").innerHTML = KOTA.map(k => `<label class="chk"><input type="checkbox" data-k="${esc(k)}" ${excl.has(k) ? "" : "checked"}>${esc(kotaName(k))}<span class="n" data-n="${esc(k)}"></span></label>`).join("");
+$("reg").addEventListener("change", e => { const k = e.target.dataset.k; if (e.target.checked) excl.delete(k); else excl.add(k); store.set("excl", [...excl]); render(); });
+
+// ---------- filter ----------
+const F = ["f_rumah","f_tanah","f_prio","f_jw","f_tm","f_pasar","f_tanahmax","f_lmin","f_lmax","f_prem","f_kas","f_lt","f_days","f_new","f_bj","f_hi","f_shm","f_loc","f_q","sort"];
+const DEF = { f_rumah:true, f_tanah:true, f_pasar:"2000", f_tanahmax:"500", f_loc:true, sort:"prio" };
+const val = id => { const e = $(id); return e.type === "checkbox" ? e.checked : e.value; };
+const num = id => { const v = parseFloat(val(id)); return isNaN(v) ? null : v; };
+function setDefaults() { for (const id of F) { const e = $(id); const d = DEF[id];
+  if (e.type === "checkbox") e.checked = !!d; else e.value = d ?? ""; } }
+setDefaults();
+{ const o = store.get("filters", null); if (o) for (const id of F) if (id in o) { const e = $(id); if (e.type === "checkbox") e.checked = o[id]; else e.value = o[id]; } }
+function passes(h, skipKota=false) {
+  if (h.kat === "Rumah" && !val("f_rumah")) return false;
+  if (h.kat === "Tanah" && !val("f_tanah")) return false;
+  if (!skipKota && excl.has(h.kota)) return false;
+  if (val("f_loc") && !h.lat) return false;
+  const pr = val("f_prio"); if (pr && !pr.includes(h.prio)) return false;
+  const jw = num("f_jw"), tm = num("f_tm");
+  if (jw !== null || tm !== null) {
+    const okJ = jw !== null && h.jw != null && h.jw <= jw, okT = tm !== null && h.tm != null && h.tm <= tm;
+    if (!okJ && !okT) return false;
+  }
+  if (h.kat === "Rumah" && num("f_pasar") !== null && (pasarOf(h) ?? h.limit) > num("f_pasar") * 1e6) return false;
+  if (h.kat === "Tanah" && num("f_tanahmax") !== null && h.limit > num("f_tanahmax") * 1e6) return false;
+  if (num("f_lmin") !== null && h.limit < num("f_lmin") * 1e6) return false;
+  if (num("f_lmax") !== null && h.limit > num("f_lmax") * 1e6) return false;
+  if (num("f_kas") !== null && kas(h) > num("f_kas") * 1e6) return false;
+  if (num("f_lt") !== null && (h.lt || 0) < num("f_lt")) return false;
+  if (num("f_days") !== null && h.sisa_hari < num("f_days")) return false;
+  if (num("f_new") !== null && (Date.now() - new Date(h.baru).getTime()) / 864e5 > num("f_new")) return false;
+  if (val("f_bj") && h.bj && h.bj.tot > 0) return false;
+  if (val("f_hi") && nHi(h)) return false;
+  if (val("f_shm") && !/SHM|MILIK/i.test(h.sert || "")) return false;
+  const q = val("f_q").trim().toLowerCase();
+  if (q && !`${h.t} ${h.alamat} ${h.penjual} ${h.kpknl} ${h.dikenal}`.toLowerCase().includes(q)) return false;
+  return true;
+}
+const SORTS = {
+  prio: (a, b) => a.prio.localeCompare(b.prio) || (b.dki - a.dki) || a.skor - b.skor,
+  limit: (a, b) => a.limit - b.limit, kas: (a, b) => kas(a) - kas(b),
+  disk: (a, b) => (a.vs_pasar ?? 9) - (b.vs_pasar ?? 9),
+  batas: (a, b) => a.batas.localeCompare(b.batas), views: (a, b) => (a.views ?? 1e9) - (b.views ?? 1e9),
+  baru: (a, b) => b.baru.localeCompare(a.baru) || a.skor - b.skor,
+};
+
+// ---------- tampilan ----------
+const tag = h => `<span class="tag t${h.prio === "?" ? "Q" : h.prio}" title="prioritas lokasi">${h.prio}</span>`;
+const where = h => `${h.kel || "?"}${h.kec ? ", " + h.kec : ""}, ${kotaName(h.kota)}`;
+const reach = h => [h.jw != null && `tol JW ${h.jw} km`, h.tm != null && `Manggala ~${h.tm} mnt`].filter(Boolean).join(" · ");
+const riskSum = h => [nHi(h) && `<span class="rh">${nHi(h)} risiko tinggi</span>`, nMid(h) && `<span class="rm">${nMid(h)} sedang</span>`].filter(Boolean).join(" · ");
+function hoverHtml(h) {
+  return `<div class="hov">${thumb(h) ? `<img src="${esc(thumb(h))}" alt="" loading="lazy" onerror="this.remove()">` : ""}
+    <div class="hb"><b>${rp(h.limit)}</b> <span class="m">${h.kat}${h.lt ? ` · LT ${h.lt} m²` : ""}</span>
+    <div>${esc(where(h))}</div><div class="m">${reach(h)}</div>
+    <div class="m">kas ±${rp(kas(h))}${h.pasar ? ` · pasar ±${rp(h.pasar.est)}` : ""} · setor s/d ${esc(h.batas)}</div>
+    <div>${riskSum(h) || "<span class='m'>tidak ada risiko tinggi/sedang tercatat</span>"}</div><div class="m">klik untuk detail</div></div></div>`;
+}
+function popupHtml(h) {
+  const p = h.limit * (1 + premium()), bphtb = 0.05 * Math.max(p - h.npoptkp, 0);
+  const photos = (h.foto || []).map(f => `<a href="${esc(f)}/600" target="_blank" rel="noopener"><img src="${esc(f)}/200" alt="" loading="lazy" onerror="this.remove()"></a>`).join("");
+  const q = encodeURIComponent([h.dikenal, h.kel, h.kec, kotaName(h.kota)].filter(Boolean).join(", "));
+  const ll = h.lat ? `${h.lat.toFixed(5)},${h.lon.toFixed(5)}` : "";
+  const bk = h.booklet;
+  return `<div class="pop">${photos ? `<div class="photos">${photos}</div>` : ""}
+    <h3>${tag(h)}${h.kat === "Tanah" ? "TANAH · " : ""}${esc(h.t)}</h3>
+    <table>
+      <tr><td>Nilai limit</td><td><b style="font-size:14px">${rp(h.limit)}</b> · jaminan ${rp(h.jam)} (${Math.round(100 * h.jam / h.limit)}%)</td></tr>
+      <tr><td>Kas tunai</td><td><b>±${rp(kas(h))}</b> <span class="m">= harga ${rp(p)}${premium() ? ` (limit +${Math.round(premium() * 100)}%)` : ""} + bea 2% + BPHTB ${rp(bphtb)} + 1% lain</span></td></tr>
+      ${h.pasar ? `<tr><td>Pasar (iklan)</td><td>±${rp(h.pasar.est)} <span class="m">(${rp(h.pasar.p25)}–${rp(h.pasar.p75)}, ${h.pasar.n} iklan rumah123 ≤ ${h.pasar.r} km, LT mirip) → limit ${Math.round(100 * h.vs_pasar)}%</span></td></tr>` : ""}
+      <tr><td>Jadwal</td><td>setor jaminan s/d <b>${esc(h.batas)}</b> (${h.sisa_hari} hari) · lelang ditutup ${esc(h.tutup)}</td></tr>
+      <tr><td>Tanah</td><td>${h.lt ? `LT ${h.lt} m²` : "?"}${h.bidang > 1 ? ` · ${h.bidang} bidang` : ""} · ${esc(h.sert || "sertifikat ?")}${bk && bk.lb ? ` · LB ${bk.lb} m² (booklet)` : ""}</td></tr>
+      <tr><td>Alamat</td><td>${esc(h.alamat).slice(0, 260)}</td></tr>
+      ${h.tm != null ? `<tr><td>Ke Manggala</td><td>~${h.tm} mnt jam padat <span class="m">(${esc(h.tm_rute)})</span></td></tr>` : ""}
+      <tr><td>Dekat</td><td>${h.jw != null ? `tol Jatiwaringin ${h.jw} km` : ""}${h.st ? `<br>🚆 ${esc(h.st[0])} ${h.st[1]} km` : ""}${h.tj ? `<br>🚌 TJ ${esc(h.tj[0])} ${h.tj[1]} km` : ""}${h.tol ? `<br>🛣️ ${esc(h.tol[0])} ${h.tol[1]} km` : ""}</td></tr>
+      <tr><td>Penjual</td><td>${esc(h.penjual || "?")}${h.telp ? ` · ${esc(h.telp)}` : ""}<br><span class="m">${esc(h.kpknl)} · kode ${esc(h.kode || "-")} · dilihat ${h.views ?? "?"}x</span></td></tr>
+    </table>
+    <b>Risiko & catatan</b><ul class="risk">${h.risiko.map(([lv, t]) => `<li class="lv-${lv}">${lv === "tinggi" ? "⛔" : lv === "sedang" ? "⚠" : "ℹ"} ${esc(t)}</li>`).join("")}</ul>
+    <div><a href="${esc(h.u)}" target="_blank" rel="noopener">lelang.go.id</a>
+      <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Google Maps (alamat)</a>
+      ${ll ? `<a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}" target="_blank" rel="noopener">Street View (perkiraan)</a>` : ""}
+      <a href="https://bhumi.atrbpn.go.id/" target="_blank" rel="noopener">Bhumi (persil)</a></div></div>`;
+}
+let visible = [];
+function render() {
+  const o = {}; for (const id of F) o[id] = val(id); store.set("filters", o);
+  lotLayer.clearLayers();
+  visible = LOTS.filter(h => passes(h)).sort(SORTS[val("sort")] || SORTS.prio);
+  for (const h of visible) {
+    if (!h.lat) continue;
+    const hi = nHi(h) > 0;
+    h._m = new Shape([h.lat, h.lon], { radius:h.prio === "A" ? 7 : 6, shape:h.kat === "Tanah" ? "tri" : null,
+      color:hi ? "#dc2626" : "#fff", weight:hi ? 2.5 : 1.5, fillColor:PCOL[h.prio], fillOpacity:0.95 });
+    if (h.kat === "Rumah") h._m._updatePath = L.CircleMarker.prototype._updatePath;   // rumah = bulatan biasa
+    h._m.bindPopup(() => popupHtml(h), { maxWidth:400, maxHeight:Math.min(560, innerHeight - 90) })
+      .bindTooltip(() => hoverHtml(h), { direction:"top", offset:[0, -8], opacity:1, className:"hov-tip" }).addTo(lotLayer);
+  }
+  reorder();
+  const cnt = {}; for (const h of LOTS) if (passes(h, true)) cnt[h.kota] = (cnt[h.kota] || 0) + 1;
+  for (const el of $("reg").querySelectorAll("[data-n]")) el.textContent = cnt[el.dataset.n] || 0;
+  $("count").textContent = `${visible.length} dari ${LOTS.length} lot · A ${visible.filter(h => h.prio === "A").length} · data ${META.dibuat || "?"}`;
+  const ul = $("list"); ul.innerHTML = "";
+  for (const h of visible.slice(0, 250)) {
+    const li = document.createElement("li");
+    li.innerHTML = `${thumb(h, 200) ? `<img src="${esc(thumb(h, 200))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<img alt="">`}
+      <div class="b"><div class="p">${tag(h)}${rp(h.limit)} <span class="s">${h.kat === "Tanah" ? "tanah · " : ""}${h.lt ? `LT ${h.lt}` : ""} · kas ±${rp(kas(h))}</span></div>
+      <div class="s">${esc(where(h))}</div><div class="s">${reach(h)}${reach(h) ? " · " : ""}setor s/d ${esc(h.batas)}</div>
+      <div class="s">${riskSum(h)}${h.baru === META.run ? ` · <b>baru</b>` : ""}</div></div>`;
+    li.onclick = () => { if (h._m) { map.setView([h.lat, h.lon], Math.max(map.getZoom(), 15)); h._m.openPopup(); } else window.open(h.u, "_blank");
+      $("side").classList.remove("open"); };
+    ul.appendChild(li);
+  }
+  if (visible.length > 250) { const li = document.createElement("li"); li.className = "s"; li.textContent = `… ${visible.length - 250} lainnya (persempit filter atau unduh CSV)`; ul.appendChild(li); }
+}
+for (const id of F) { const e = $(id); e.addEventListener(e.type === "text" || e.type === "number" ? "input" : "change", render); }
+$("reset").onclick = () => { setDefaults(); excl.clear(); store.set("excl", []); for (const c of $("reg").querySelectorAll("input")) c.checked = true; render(); };
+$("csv").onclick = () => {
+  const head = ["prioritas","kategori","nilai_limit","uang_jaminan","kas_tunai","perkiraan_pasar","batas_setor","lelang_ditutup","lt","sertifikat","kelurahan","kecamatan","kota","km_tol_jw","menit_manggala","rute","penjual","views","risiko","alamat","url"];
+  const qq = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const rows = visible.map(h => [h.prio, h.kat, h.limit, h.jam, Math.round(kas(h)), h.pasar?.est, h.batas, h.tutup, h.lt, h.sert, h.kel, h.kec, kotaName(h.kota), h.jw, h.tm, h.tm_rute,
+    h.penjual, h.views, h.risiko.filter(r => r[0] !== "info").map(r => `[${r[0]}] ${r[1]}`).join(" | "), h.alamat, h.u].map(qq).join(","));
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + [head.map(qq).join(","), ...rows].join("\n")], { type:"text/csv" }));
+  a.download = "lelang_terfilter.csv"; a.click();
+};
+render();
+if (!LOTS.length) $("count").textContent = "Belum ada data: jalankan lelang_go_id.py";
+</script>
+</body>
+</html>
