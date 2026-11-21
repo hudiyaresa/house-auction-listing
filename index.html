@@ -57,6 +57,10 @@
   .hov .hb { padding:6px 8px 7px; } .hov b { font-size:14px; } .hov .m { color:#66727f; }
   .reg { display:grid; gap:1px; max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:4px; background:var(--bg); padding:2px 6px; }
   .reg .n { color:var(--muted); font-size:11px; margin-left:auto; }
+  .lg { display:inline-block; width:11px; height:11px; border-radius:50%; vertical-align:-2px; margin:0 3px 0 2px; }
+  .lg.r { background:#fff; }
+  .pop .sek { margin-top:6px; padding-top:6px; border-top:1px solid #dde3ea; }
+  .pop .sek ul { margin:1px 0 3px; padding-left:16px; } .pop .sek li { margin:1px 0; } .pop .sek .g { font-weight:600; margin-top:3px; }
   #toggleSide { display:none; }
   @media (max-width: 760px) {
     #side { position:absolute; z-index:1000; height:100%; width:90vw; min-width:0; transform:translateX(-100%); transition:transform .2s; }
@@ -98,10 +102,29 @@
           <option value="prio">prioritas lokasi</option><option value="limit">nilai limit termurah</option>
           <option value="kas">kas termurah</option><option value="disk">paling murah vs pasar</option>
           <option value="batas">batas setor terdekat</option><option value="views">paling sepi peminat</option>
-          <option value="baru">paling baru masuk</option></select></div>
+          <option value="baru">paling baru masuk</option><option value="sdn">SD negeri terdekat</option>
+          <option value="fav">sekolah favorit terdekat</option></select></div>
         <div class="row"><button id="reset">Reset filter</button><button id="csv">Unduh CSV yang tampil</button></div>
       </div></details>
       <details open><summary>Kota / kabupaten</summary><div class="sec"><div class="reg" id="reg"></div></div></details>
+      <details open><summary>Sekolah</summary><div class="sec">
+        <span class="chk"><input type="checkbox" id="s_peta">tampilkan semua sekolah di peta (<span id="s_n">0</span>)</span>
+        <div class="row"><label>Jenjang</label>
+          <span class="chk"><input type="checkbox" id="s_SD" checked>SD</span>
+          <span class="chk"><input type="checkbox" id="s_SMP" checked>SMP</span>
+          <span class="chk"><input type="checkbox" id="s_SMA" checked>SMA</span></div>
+        <span class="chk"><input type="checkbox" id="s_negeri">hanya negeri</span>
+        <span class="chk"><input type="checkbox" id="s_fav">hanya yang bercincin (ada peringkat atau ramai di Threads)</span>
+        <div class="row"><label>Klik lot: tandai sekolah dalam radius</label><select id="s_r" style="width:80px">
+          <option value="1000">1 km</option><option value="1500">1,5 km</option><option value="2000" selected>2 km</option>
+          <option value="3000">3 km</option></select></div>
+        <div class="hint">Isi: <span class="lg" style="background:#e11d48"></span>SD <span class="lg" style="background:#ea580c"></span>SMP
+          <span class="lg" style="background:#0f766e"></span>SMA, pucat = swasta.<br>Cincin: <span class="lg r" style="border:3px solid #111827"></span>paling favorit
+          <span class="lg r" style="border:3px solid #7c3aed"></span>favorit <span class="lg r" style="border:3px solid #db2777"></span>sering
+          direkomendasikan di Threads. Tepi putus-putus = lokasi sekolah belum pasti.</div>
+        <div class="hint">Data sekolah hanya ada di sekitar lot prioritas A dan B. Peringkat (UTBK 2022, TKA SMP 2026) hanya untuk
+          Jakarta Timur dan Bekasi barat. Jarak dihitung garis lurus dari titik lot, yang sendiri hanya tengah kelurahan.</div>
+      </div></details>
       <details><summary>Layer</summary><div class="sec" id="layers"></div></details>
       <div id="count"></div>
       <ul id="list"></ul>
@@ -112,12 +135,27 @@
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-  for (const f of ["meta", "lelang", "osm"]) document.write(`<script src="data/${f}.js?v=${Date.now()}"><\/script>`);
+  for (const f of ["meta", "lelang", "osm", "sekolah"]) document.write(`<script src="data/${f}.js?v=${Date.now()}"><\/script>`);
 </script>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const META = window.DATA_META || {}, LOTS = window.DATA_LELANG || [], OSM = window.DATA_OSM || {};
+const META = window.DATA_META || {}, OSM = window.DATA_OSM || {};
+const SEK = window.DATA_SEKOLAH || { sekolah:[], cakupan:[] };
+// Lot yang batas setor jaminannya sudah lewat, atau lelangnya sudah ditutup, juga disembunyikan di halaman,
+// jadi peta tetap bersih walau datanya belum diperbarui. Sisa hari dihitung ulang dari tanggal hari ini.
+const pad2 = n => String(n).padStart(2, "0"), NOW = new Date();
+const TODAY = `${NOW.getFullYear()}-${pad2(NOW.getMonth() + 1)}-${pad2(NOW.getDate())}`;
+const NOW_S = `${TODAY} ${pad2(NOW.getHours())}:${pad2(NOW.getMinutes())}`;
+const ALL_LOTS = window.DATA_LELANG || [];
+const LOTS = ALL_LOTS.filter(h => h.batas >= TODAY && !(h.tutup && h.tutup < NOW_S));
+const LEWAT = ALL_LOTS.length - LOTS.length;
+for (const h of LOTS) {
+  const d = h.sisa_hari = Math.round((Date.parse(h.batas) - Date.parse(TODAY)) / 864e5);
+  h.risiko = h.risiko.filter(r => !r[1].startsWith("Batas setor uang jaminan"));
+  if (d < 3) h.risiko.unshift(["tinggi", `Batas setor uang jaminan tinggal ${d} hari (${h.batas}): hampir tidak sempat survei`]);
+  else if (d < 7) h.risiko.unshift(["sedang", `Batas setor uang jaminan ${d} hari lagi (${h.batas}): waktu survei mepet`]);
+}
 const store = { get(k,d){ try { const v = localStorage.getItem("lelang_"+k); return v===null?d:JSON.parse(v); } catch(e){ return d; } },
                 set(k,v){ try { localStorage.setItem("lelang_"+k, JSON.stringify(v)); } catch(e){} } };
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;" }[c]));
@@ -158,6 +196,10 @@ const PCOL = { A:"#2563eb", B:"#9333ea", C:"#94a3b8", "?":"#cbd5e1" };
 const ST_COL = { KRL:"#16a34a", LRT:"#ca8a04", MRT:"#111827", "KA Bandara":"#6b7280", "Kereta Cepat":"#7c2d12" };
 const C_BRT = "#0891b2", C_TOL = "#a16207";
 const BJ_COL = { "Sangat Terdampak":"#7f1d1d", "Terdampak Berat":"#dc2626", "Terdampak Sedang":"#f97316", "Terdampak Ringan":"#facc15", "Tidak Terdampak":"#93c5fd" };
+// sekolah: isi = jenjang (pucat = swasta), cincin = tingkat favorit. Warna sengaja beda dari warna prioritas lot.
+const WJ = { SD:"#e11d48", SMP:"#ea580c", SMA:"#0f766e" };
+const WT = { top:"#111827", fav:"#7c3aed", ramai:"#db2777" };
+const NT = { top:"paling favorit", fav:"favorit", ramai:"sering direkomendasikan di Threads" };
 const nHi = h => h.risiko.filter(r => r[0] === "tinggi").length, nMid = h => h.risiko.filter(r => r[0] === "sedang").length;
 const premium = () => (parseFloat($("f_prem").value) || 0) / 100;
 function kas(h) { const p = h.limit * (1 + premium()); return p * 1.03 + 0.05 * Math.max(p - h.npoptkp, 0); }
@@ -199,7 +241,7 @@ const LAYERS = [
   { id:"tol", label:`Pintu / exit tol (${(OSM.tol||[]).length})`, color:C_TOL, sym:"d", on:false,
     get:()=>shapes(OSM.tol||[], C_TOL, 3, "diamond", p => `🛣️ ${esc(p.j)}: ${esc(p.n)}`) },
 ];
-const DRAW_ORDER = ["banjir", "zona", "brt", "tol", "stasiun", "lot"];
+const DRAW_ORDER = ["banjir", "zona", "brt", "tol", "stasiun", "sekolah", "sekitar", "lot"];
 const cache = {};
 function front(layer) { layer.eachLayer ? layer.eachLayer(front) : layer.bringToFront && layer.bringToFront(); }
 function reorder() { for (const id of DRAW_ORDER) { const l = cache[id]; if (l && map.hasLayer(l)) front(l); } }
@@ -223,9 +265,88 @@ legend.onAdd = () => { const d = L.DomUtil.create("div", "legend");
   const c = (col, k="c", extra="") => `<span class="sym ${k}" style="background:${col};${extra}"></span>`;
   d.innerHTML = `<b>Lot</b> ● rumah · ▲ tanah<br>${c(PCOL.A)}A: tol JW ≤ 3 km / Manggala ≤ 45 mnt<br>${c(PCOL.B)}B: sedikit di luar (≤ 1,5×)<br>
     ${c(PCOL.C)}C: jauh<br>${c("#fff","c","box-shadow:0 0 0 2px #dc2626")}ada risiko tinggi<br>
-    <b>Lain</b><br>${c(ST_COL.KRL,"")}KRL ${c(ST_COL.LRT,"")}LRT ${c(ST_COL.MRT,"")}MRT<br>${c(C_BRT,"")}halte BRT ${c(C_TOL,"d")}tol`;
+    <b>Lain</b><br>${c(ST_COL.KRL,"")}KRL ${c(ST_COL.LRT,"")}LRT ${c(ST_COL.MRT,"")}MRT<br>${c(C_BRT,"")}halte BRT ${c(C_TOL,"d")}tol<br>
+    <b>Sekolah</b> ${c(WJ.SD)}SD ${c(WJ.SMP)}SMP ${c(WJ.SMA)}SMA`;
   return d; };
 legend.addTo(map);
+
+// ---------- sekolah ----------
+const CAKUP = new Set(SEK.cakupan || []);
+const kmTxt = m => (m / 1000).toLocaleString("id-ID", { minimumFractionDigits:1, maximumFractionDigits:1 }) + " km";
+function jarakM(a, b, c, d) { const p = Math.PI / 180; return 6371000 * Math.hypot((d - b) * p * Math.cos((a + c) / 2 * p), (c - a) * p); }
+const S_IDS = ["s_peta", "s_SD", "s_SMP", "s_SMA", "s_negeri", "s_fav", "s_r"];
+{ const o = store.get("sek", {}); for (const id of S_IDS) if (id in o) { const e = $(id); if (e.type === "checkbox") e.checked = o[id]; else e.value = o[id]; } }
+const sekLolos = s => $("s_" + s.g).checked && (!$("s_negeri").checked || s.n) && (!$("s_fav").checked || !!s.t);
+function gayaSek(s, besar) {
+  return { radius:besar ? 6.5 : s.t ? 5.5 : 4, color:s.t ? WT[s.t] : s.k ? "#334155" : "#fff", weight:s.t ? 3 : s.k ? 1.5 : 1,
+           dashArray:s.k ? "3 3" : null, fillColor:WJ[s.g], fillOpacity:s.n ? 0.95 : 0.4 };
+}
+function sekTip(s) {
+  return `<b>${s.k ? "~ " : ""}${esc(s.nm)}</b><br>${esc(s.j)} ${s.n ? "negeri" : "swasta"}${s.a ? `, akreditasi ${esc(s.a)}` : ""}`
+    + (s.t ? `<br><span style="color:${WT[s.t]};font-weight:600">${NT[s.t]}</span>` : "") + (s.pk ? `<br>${esc(s.pk)}` : "")
+    + (s.k ? "<br><i>lokasi sekolah belum pasti</i>" : "");
+}
+const sekLayer = L.layerGroup(), sekitarLayer = L.layerGroup().addTo(map);
+cache.sekolah = sekLayer; cache.sekitar = sekitarLayer;
+function gambarSek() {
+  sekLayer.clearLayers();
+  if ($("s_peta").checked) {
+    for (const s of SEK.sekolah) if (sekLolos(s)) L.circleMarker([s.la, s.lo], gayaSek(s)).bindTooltip(() => sekTip(s)).addTo(sekLayer);
+    sekLayer.addTo(map);
+  } else map.removeLayer(sekLayer);
+  reorder();
+}
+function sekitar(h) {
+  const r = +$("s_r").value;
+  return { r, dekat:SEK.sekolah.filter(sekLolos).map(s => ({ s, m:jarakM(h.lat, h.lon, s.la, s.lo) }))
+                              .filter(x => x.m <= r).sort((a, b) => a.m - b.m) };
+}
+// popup lot terbuka: lingkaran radius dan sekolah di dalamnya ditandai, walau semua sekolah sedang disembunyikan
+let lotTerbuka = null;
+function tandaiSekitar(h) {
+  sekitarLayer.clearLayers(); lotTerbuka = h;
+  if (!CAKUP.has(h.id)) return;
+  const { r, dekat } = sekitar(h);
+  L.circle([h.lat, h.lon], { radius:r, color:"#334155", weight:1.5, dashArray:"6 5", fill:false, interactive:false }).addTo(sekitarLayer);
+  for (const x of dekat) L.circleMarker([x.s.la, x.s.lo], gayaSek(x.s, true))
+    .bindTooltip(() => sekTip(x.s) + `<br>${kmTxt(x.m)} dari titik lot`).addTo(sekitarLayer);
+  reorder();
+}
+// SD negeri dan sekolah favorit terdekat per lot (garis lurus), untuk urutan, daftar, dan CSV
+for (const h of LOTS) {
+  if (!h.lat || !CAKUP.has(h.id)) continue;
+  for (const s of SEK.sekolah) {
+    const sdn = s.g === "SD" && s.n, fav = s.t === "top" || s.t === "fav";
+    if (!sdn && !fav) continue;
+    const m = jarakM(h.lat, h.lon, s.la, s.lo);
+    if (sdn && (!h._sdn || m < h._sdn.m)) h._sdn = { s, m };
+    if (fav && (!h._fav || m < h._fav.m)) h._fav = { s, m };
+  }
+}
+function popupSekolah(h) {
+  if (!SEK.sekolah.length) return "";
+  if (!CAKUP.has(h.id)) return `<div class="sek"><b>Sekolah</b><br><span class="m">Data sekolah hanya dimuat untuk lot prioritas A dan B.</span></div>`;
+  const { r, dekat } = sekitar(h);
+  const nama = x => `${x.s.k ? "~ " : ""}${esc(x.s.nm)} <span class="m">${kmTxt(x.m)}${x.s.n ? ", negeri" : ""}</span>`
+    + (x.s.t ? ` <span style="color:${WT[x.s.t]};font-weight:600">${NT[x.s.t]}</span>` : "");
+  const bagian = ["SD", "SMP", "SMA"].filter(g => $("s_" + g).checked).map(g => {
+    const d = dekat.filter(x => x.s.g === g), neg = d.filter(x => x.s.n), atas = d.slice(0, 3);
+    const lain = [...(neg[0] && !atas.includes(neg[0]) ? [neg[0]] : []), ...d.filter(x => x.s.t && !atas.includes(x)).slice(0, 2)];
+    return `<div class="g">${g}: ${d.length} sekolah (${neg.length} negeri)</div>`
+      + (d.length ? `<ul>${[...atas, ...lain].map(x => `<li>${nama(x)}</li>`).join("")}</ul>` : "");
+  }).join("");
+  return `<div class="sek"><b>Sekolah dalam ${kmTxt(r)} dari titik lot</b>${bagian || "<br><span class='m'>Centang minimal satu jenjang.</span>"}`
+    + (h._fav ? `<div>Sekolah favorit terdekat: ${nama(h._fav)}</div>` : "")
+    + `<div class="m">Garis lurus dari tengah kelurahan, bisa meleset 1 sampai 2 km. Zonasi Kota Bekasi dan Jawa Barat memakai jarak
+       garis lurus, DKI memakai wilayah RT dan kelurahan.</div></div>`;
+}
+for (const id of S_IDS) $(id).addEventListener("change", () => {
+  const o = {}; for (const k of S_IDS) { const e = $(k); o[k] = e.type === "checkbox" ? e.checked : e.value; } store.set("sek", o);
+  gambarSek();
+  if (lotTerbuka && lotTerbuka._m && lotTerbuka._m.isPopupOpen()) { lotTerbuka._m.getPopup().update(); tandaiSekitar(lotTerbuka); }
+});
+$("s_n").textContent = SEK.sekolah.length.toLocaleString("id-ID");
+gambarSek();
 
 // ---------- kota ----------
 const excl = new Set(store.get("excl", []));
@@ -235,7 +356,7 @@ $("reg").addEventListener("change", e => { const k = e.target.dataset.k; if (e.t
 
 // ---------- filter ----------
 const F = ["f_rumah","f_tanah","f_prio","f_jw","f_tm","f_pasar","f_tanahmax","f_lmin","f_lmax","f_prem","f_kas","f_lt","f_days","f_new","f_bj","f_hi","f_shm","f_loc","f_q","sort"];
-const DEF = { f_rumah:true, f_tanah:true, f_pasar:"2000", f_tanahmax:"500", f_loc:true, sort:"prio" };
+const DEF = { f_rumah:true, f_tanah:true, f_prio:"AB", f_pasar:"2000", f_tanahmax:"500", f_loc:true, sort:"prio" };
 const val = id => { const e = $(id); return e.type === "checkbox" ? e.checked : e.value; };
 const num = id => { const v = parseFloat(val(id)); return isNaN(v) ? null : v; };
 function setDefaults() { for (const id of F) { const e = $(id); const d = DEF[id];
@@ -274,6 +395,8 @@ const SORTS = {
   disk: (a, b) => (a.vs_pasar ?? 9) - (b.vs_pasar ?? 9),
   batas: (a, b) => a.batas.localeCompare(b.batas), views: (a, b) => (a.views ?? 1e9) - (b.views ?? 1e9),
   baru: (a, b) => b.baru.localeCompare(a.baru) || a.skor - b.skor,
+  sdn: (a, b) => (a._sdn?.m ?? 1e9) - (b._sdn?.m ?? 1e9) || a.skor - b.skor,
+  fav: (a, b) => (a._fav?.m ?? 1e9) - (b._fav?.m ?? 1e9) || a.skor - b.skor,
 };
 
 // ---------- tampilan ----------
@@ -286,6 +409,7 @@ function hoverHtml(h) {
     <div class="hb"><b>${rp(h.limit)}</b> <span class="m">${h.kat}${h.lt ? ` · LT ${h.lt} m²` : ""}</span>
     <div>${esc(where(h))}</div><div class="m">${reach(h)}</div>
     <div class="m">kas ±${rp(kas(h))}${h.pasar ? ` · pasar ±${rp(h.pasar.est)}` : ""} · setor s/d ${esc(h.batas)}</div>
+    ${h._sdn ? `<div class="m">SD negeri terdekat ${kmTxt(h._sdn.m)}${h._fav ? ` · sekolah favorit ${kmTxt(h._fav.m)}` : ""}</div>` : ""}
     <div>${riskSum(h) || "<span class='m'>tidak ada risiko tinggi/sedang tercatat</span>"}</div><div class="m">klik untuk detail</div></div></div>`;
 }
 function popupHtml(h) {
@@ -308,7 +432,8 @@ function popupHtml(h) {
       <tr><td>Penjual</td><td>${esc(h.penjual || "?")}${h.telp ? ` · ${esc(h.telp)}` : ""}<br><span class="m">${esc(h.kpknl)} · kode ${esc(h.kode || "-")} · dilihat ${h.views ?? "?"}x</span></td></tr>
     </table>
     <b>Risiko & catatan</b><ul class="risk">${h.risiko.map(([lv, t]) => `<li class="lv-${lv}">${lv === "tinggi" ? "⛔" : lv === "sedang" ? "⚠" : "ℹ"} ${esc(t)}</li>`).join("")}</ul>
-    <div><a href="${esc(h.u)}" target="_blank" rel="noopener">lelang.go.id</a>
+    ${popupSekolah(h)}
+    <div style="margin-top:6px"><a href="${esc(h.u)}" target="_blank" rel="noopener">lelang.go.id</a>
       <a href="https://www.google.com/maps/search/?api=1&query=${q}" target="_blank" rel="noopener">Google Maps (alamat)</a>
       ${ll ? `<a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ll}" target="_blank" rel="noopener">Street View (perkiraan)</a>` : ""}
       <a href="https://bhumi.atrbpn.go.id/" target="_blank" rel="noopener">Bhumi (persil)</a></div></div>`;
@@ -325,18 +450,21 @@ function render() {
       color:hi ? "#dc2626" : "#fff", weight:hi ? 2.5 : 1.5, fillColor:PCOL[h.prio], fillOpacity:0.95 });
     if (h.kat === "Rumah") h._m._updatePath = L.CircleMarker.prototype._updatePath;   // rumah = bulatan biasa
     h._m.bindPopup(() => popupHtml(h), { maxWidth:400, maxHeight:Math.min(560, innerHeight - 90) })
-      .bindTooltip(() => hoverHtml(h), { direction:"top", offset:[0, -8], opacity:1, className:"hov-tip" }).addTo(lotLayer);
+      .bindTooltip(() => hoverHtml(h), { direction:"top", offset:[0, -8], opacity:1, className:"hov-tip" })
+      .on("popupopen", () => tandaiSekitar(h)).on("popupclose", () => { sekitarLayer.clearLayers(); lotTerbuka = null; })
+      .addTo(lotLayer);
   }
   reorder();
   const cnt = {}; for (const h of LOTS) if (passes(h, true)) cnt[h.kota] = (cnt[h.kota] || 0) + 1;
   for (const el of $("reg").querySelectorAll("[data-n]")) el.textContent = cnt[el.dataset.n] || 0;
-  $("count").textContent = `${visible.length} dari ${LOTS.length} lot · A ${visible.filter(h => h.prio === "A").length} · data ${META.dibuat || "?"}`;
+  $("count").textContent = `${visible.length} dari ${LOTS.length} lot · A ${visible.filter(h => h.prio === "A").length} · data ${META.dibuat || "?"}`
+    + (LEWAT ? ` · ${LEWAT} lot lewat batas setor disembunyikan` : "");
   const ul = $("list"); ul.innerHTML = "";
   for (const h of visible.slice(0, 250)) {
     const li = document.createElement("li");
     li.innerHTML = `${thumb(h, 200) ? `<img src="${esc(thumb(h, 200))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<img alt="">`}
       <div class="b"><div class="p">${tag(h)}${rp(h.limit)} <span class="s">${h.kat === "Tanah" ? "tanah · " : ""}${h.lt ? `LT ${h.lt}` : ""} · kas ±${rp(kas(h))}</span></div>
-      <div class="s">${esc(where(h))}</div><div class="s">${reach(h)}${reach(h) ? " · " : ""}setor s/d ${esc(h.batas)}</div>
+      <div class="s">${esc(where(h))}</div><div class="s">${reach(h)}${reach(h) ? " · " : ""}setor s/d ${esc(h.batas)}${h._sdn ? ` · SDN ${kmTxt(h._sdn.m)}` : ""}</div>
       <div class="s">${riskSum(h)}${h.baru === META.run ? ` · <b>baru</b>` : ""}</div></div>`;
     li.onclick = () => { if (h._m) { map.setView([h.lat, h.lon], Math.max(map.getZoom(), 15)); h._m.openPopup(); } else window.open(h.u, "_blank");
       $("side").classList.remove("open"); };
@@ -347,9 +475,12 @@ function render() {
 for (const id of F) { const e = $(id); e.addEventListener(e.type === "text" || e.type === "number" ? "input" : "change", render); }
 $("reset").onclick = () => { setDefaults(); excl.clear(); store.set("excl", []); for (const c of $("reg").querySelectorAll("input")) c.checked = true; render(); };
 $("csv").onclick = () => {
-  const head = ["prioritas","kategori","nilai_limit","uang_jaminan","kas_tunai","perkiraan_pasar","batas_setor","lelang_ditutup","lt","sertifikat","kelurahan","kecamatan","kota","km_tol_jw","menit_manggala","rute","penjual","views","risiko","alamat","url"];
+  const head = ["prioritas","kategori","nilai_limit","uang_jaminan","kas_tunai","perkiraan_pasar","batas_setor","lelang_ditutup","lt","sertifikat","kelurahan","kecamatan","kota","km_tol_jw","menit_manggala","rute",
+    "sd_negeri_terdekat","km_sd_negeri","sekolah_favorit_terdekat","km_sekolah_favorit","penjual","views","risiko","alamat","url"];
   const qq = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const km1 = x => x ? (x.m / 1000).toFixed(1) : "";
   const rows = visible.map(h => [h.prio, h.kat, h.limit, h.jam, Math.round(kas(h)), h.pasar?.est, h.batas, h.tutup, h.lt, h.sert, h.kel, h.kec, kotaName(h.kota), h.jw, h.tm, h.tm_rute,
+    h._sdn?.s.nm, km1(h._sdn), h._fav?.s.nm, km1(h._fav),
     h.penjual, h.views, h.risiko.filter(r => r[0] !== "info").map(r => `[${r[0]}] ${r[1]}`).join(" | "), h.alamat, h.u].map(qq).join(","));
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + [head.map(qq).join(","), ...rows].join("\n")], { type:"text/csv" }));
   a.download = "lelang_terfilter.csv"; a.click();
