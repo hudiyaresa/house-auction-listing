@@ -33,6 +33,14 @@ The page itself is in Indonesian, because the source data, addresses and auction
   estimate, missing building size and room count, and an approximate map position.
 - **Layers**: the 3 km toll-gate circle and the Manggala pin, Jakarta flood history per RT (BPBD 2021-24),
   KRL / LRT / MRT stations, TransJakarta BRT stops and toll gates.
+- Schools around priority A and B lots: primary (SD, MI), junior high (SMP, MTs) and senior high (SMA, MA), public
+  and private. Click a lot and the map draws a 1, 1.5, 2 or 3 km circle around it and marks the schools inside,
+  even when the school layer is off. The popup lists the nearest schools per level, the nearest public primary
+  school and the nearest ranked school. Checkboxes choose the levels, public schools only, or ranked schools only.
+  A ring marks a school ranked in UTBK 2022 or TKA SMP 2026, or one often recommended on Threads. Those rankings
+  only cover East Jakarta and western Bekasi, so schools elsewhere have no ring.
+- Lots whose deposit deadline has passed are hidden by the page itself, counted from the viewer's date, so the map
+  stays clean between data refreshes.
 - Works on a phone and follows the system light or dark theme.
 
 ## Filters
@@ -40,7 +48,10 @@ The page itself is in Indonesian, because the source data, addresses and auction
 Category, priority, distance to the toll gate or minutes to Manggala (either one is enough), maximum market value,
 reserve price range, an assumed winning bid above the reserve (to recalculate cash), maximum cash, minimum land
 size, days left before the deposit deadline, recently added lots, hide flooded RTs, hide high-risk lots, SHM only,
-free text and city. Filters are remembered in the browser. The visible lots can be downloaded as CSV.
+free text and city. The priority filter starts at A + B, the area around the Jatiwaringin toll gate and the lots
+with a short commute to Manggala. Lots can also be sorted by the nearest public primary school or the nearest
+ranked school. Filters are remembered in the browser. The visible lots can be downloaded as CSV, with the nearest
+schools included.
 
 ## How the data was built
 
@@ -59,11 +70,18 @@ free text and city. Filters are remembered in the browser. The visible lots can 
    within 1.5 or 2.5 km, times the lot's land size.
 7. **Cash needed**: price × 1.03 (2% auction fee plus about 1% other costs) plus 5% BPHTB above the tax-free
    threshold (Rp 250 million in Jakarta, assumed Rp 80 million elsewhere).
+8. **Schools**: every SD, SMP and SMA within 3 km of a priority A or B lot, from the Ministry of Education and
+   Ministry of Religious Affairs school list published by datawan-labs. Rankings come from the companion
+   [school map](https://hudiyaresa.github.io/nearby-school-listings/). Schools whose coordinates the dataset flags
+   as uncertain get a dashed outline.
 
 ## Estimates and their limits
 
 - Pins are kelurahan centers, so a house can be 1 to 2 km away from its pin. Distances and transit times inherit
   that error, and the transit model is not real routing. Check final candidates in Google Maps at 7 am.
+- School distances are straight lines from that same kelurahan center. Bekasi and West Java rank school
+  applicants by straight-line distance, while Jakarta uses RT and kelurahan zones, so check the zoning rules of
+  the school you have in mind.
 - The market value comes from asking prices, which usually sit above sale prices, and it ignores the building.
   Treat it as a rough upper bound. Land plots get no market estimate.
 - Occupancy, building size, rooms and carport are not published on lelang.go.id. Visit the property and ask the
@@ -78,6 +96,7 @@ index.html          the map (Leaflet 1.9.4, single canvas renderer)
 data/lelang.js      open auction lots with location, estimates and risk notes
 data/osm.js         stations, BRT stops and toll gates (OpenStreetMap)
 data/banjir_rt.js   Jakarta flood history per RT (BPBD), loaded only when the layer is on
+data/sekolah.js     schools within 3 km of priority A and B lots, with rankings where known
 data/meta.js        build date and reference points
 ```
 
