@@ -61,6 +61,8 @@
   .lg.r { background:#fff; }
   .pop .sek { margin-top:6px; padding-top:6px; border-top:1px solid #dde3ea; }
   .pop .sek ul { margin:1px 0 3px; padding-left:16px; } .pop .sek li { margin:1px 0; } .pop .sek .g { font-weight:600; margin-top:3px; }
+  table.m2t { border-collapse:collapse; width:100%; font-size:12px; } .m2t th, .m2t td { padding:2px 4px; text-align:right; border-bottom:1px solid var(--line); }
+  .m2t th:first-child, .m2t td:first-child { text-align:left; } .m2t th { color:var(--muted); font-weight:500; } .m2t tr.dki td { font-weight:600; }
   #toggleSide { display:none; }
   @media (max-width: 760px) {
     #side { position:absolute; z-index:1000; height:100%; width:90vw; min-width:0; transform:translateX(-100%); transition:transform .2s; }
@@ -93,6 +95,10 @@
         <div class="row"><label>LT min (m²)</label><input type="number" id="f_lt" placeholder="m²"></div>
         <div class="row"><label>Sisa hari setor jaminan ≥</label><input type="number" id="f_days" placeholder="hari"></div>
         <div class="row"><label>Masuk ≤ hari terakhir</label><input type="number" id="f_new" placeholder="hari"></div>
+        <div class="row"><label title="Nilai limit / LT dibanding median lot lelang rumah lain di kecamatan atau kota yang sama. Hanya rumah DKI.">Harga/m² vs lelang sekitar</label><select id="f_m2" style="width:150px">
+          <option value="">semua</option><option value="bawah">di bawah median</option><option value="jauh">jauh di bawah (¼ termurah)</option></select></div>
+        <div class="row"><label>Warna titik lot</label><select id="f_warna" style="width:150px">
+          <option value="prio">prioritas lokasi</option><option value="m2">harga/m² vs lelang sekitar</option></select></div>
         <span class="chk"><input type="checkbox" id="f_bj">sembunyikan RT tercatat banjir (DKI)</span>
         <span class="chk"><input type="checkbox" id="f_hi">sembunyikan lot dengan risiko tinggi</span>
         <span class="chk"><input type="checkbox" id="f_shm">hanya SHM</span>
@@ -101,12 +107,14 @@
         <div class="row"><label>Urutkan</label><select id="sort">
           <option value="prio">prioritas lokasi</option><option value="limit">nilai limit termurah</option>
           <option value="kas">kas termurah</option><option value="disk">paling murah vs pasar</option>
+          <option value="m2">paling murah per m² vs lelang sekitar</option>
           <option value="batas">batas setor terdekat</option><option value="views">paling sepi peminat</option>
           <option value="baru">paling baru masuk</option><option value="sdn">SD negeri terdekat</option>
           <option value="fav">sekolah favorit terdekat</option></select></div>
         <div class="row"><button id="reset">Reset filter</button><button id="csv">Unduh CSV yang tampil</button></div>
       </div></details>
       <details open><summary>Kota / kabupaten</summary><div class="sec"><div class="reg" id="reg"></div></div></details>
+      <details id="m2sec"><summary>Harga lelang per m² (DKI)</summary><div class="sec" id="m2box"></div></details>
       <details open><summary>Sekolah</summary><div class="sec">
         <span class="chk"><input type="checkbox" id="s_peta">tampilkan semua sekolah di peta (<span id="s_n">0</span>)</span>
         <div class="row"><label>Jenjang</label>
@@ -204,6 +212,15 @@ const nHi = h => h.risiko.filter(r => r[0] === "tinggi").length, nMid = h => h.r
 const premium = () => (parseFloat($("f_prem").value) || 0) / 100;
 function kas(h) { const p = h.limit * (1 + premium()); return p * 1.03 + 0.05 * Math.max(p - h.npoptkp, 0); }
 const pasarOf = h => h.pasar ? h.pasar.est : null;
+// harga/m² tanah vs median riwayat lelang rumah DKI (harga_m2.py): hijau = di bawah median, oranye = di atas,
+// warna tua = di luar separuh lot yang di tengah (p25 sampai p75)
+const M2COL = { jb:"#15803d", b:"#86efac", a:"#fcd34d", ja:"#b45309", none:"#cbd5e1" };
+const M2LAB = { jb:"jauh di bawah median (¼ termurah)", b:"di bawah median", a:"di atas median", ja:"jauh di atas median (¼ termahal)",
+                none:"tanpa pembanding (luar DKI, tanah)" };
+const m2Kat = h => !h.m2 ? null : h.m2.v < h.m2.p25 ? "jb" : h.m2.v < h.m2.med ? "b" : h.m2.v <= h.m2.p75 ? "a" : "ja";
+const jt1 = v => (v / 1e6).toLocaleString("id-ID", { minimumFractionDigits:1, maximumFractionDigits:1 });
+const pctTxt = m => m.pct < 0 ? `${-m.pct}% di bawah` : m.pct > 0 ? `${m.pct}% di atas` : "sama dengan";
+const m2Dot = h => `<span class="lg" style="background:${M2COL[m2Kat(h) || "none"]};box-shadow:0 0 0 1px #0003"></span>`;
 const thumb = (h, size=400) => h.foto && h.foto.length ? `${h.foto[0]}/${size}` : "";
 
 // ---------- layer statis ----------
@@ -261,14 +278,32 @@ for (const L_ of LAYERS) {
   if (on) setLayer(L_, true);
 }
 const legend = L.control({ position:"bottomright" });
-legend.onAdd = () => { const d = L.DomUtil.create("div", "legend");
+function legendHtml() {
   const c = (col, k="c", extra="") => `<span class="sym ${k}" style="background:${col};${extra}"></span>`;
-  d.innerHTML = `<b>Lot</b> ● rumah · ▲ tanah<br>${c(PCOL.A)}A: tol JW ≤ 3 km / Manggala ≤ 45 mnt<br>${c(PCOL.B)}B: sedikit di luar (≤ 1,5×)<br>
-    ${c(PCOL.C)}C: jauh<br>${c("#fff","c","box-shadow:0 0 0 2px #dc2626")}ada risiko tinggi<br>
+  const lot = $("f_warna").value === "m2"
+    ? `<b>Lot: harga/m² vs lelang sekitar</b><br>${["jb", "b", "a", "ja", "none"].map(k => `${c(M2COL[k])}${M2LAB[k]}`).join("<br>")}<br>`
+    : `<b>Lot</b> ● rumah · ▲ tanah<br>${c(PCOL.A)}A: tol JW ≤ 3 km / Manggala ≤ 45 mnt<br>${c(PCOL.B)}B: sedikit di luar (≤ 1,5×)<br>${c(PCOL.C)}C: jauh<br>`;
+  return `${lot}${c("#fff","c","box-shadow:0 0 0 2px #dc2626")}ada risiko tinggi<br>
     <b>Lain</b><br>${c(ST_COL.KRL,"")}KRL ${c(ST_COL.LRT,"")}LRT ${c(ST_COL.MRT,"")}MRT<br>${c(C_BRT,"")}halte BRT ${c(C_TOL,"d")}tol<br>
     <b>Sekolah</b> ${c(WJ.SD)}SD ${c(WJ.SMP)}SMP ${c(WJ.SMA)}SMA`;
-  return d; };
+}
+let legendDiv = null;
+legend.onAdd = () => (legendDiv = L.DomUtil.create("div", "legend"));
 legend.addTo(map);
+
+// ---------- ringkasan harga/m² (meta.js) ----------
+{ const M = META.m2;
+  if (!M) $("m2sec").remove();
+  else $("m2box").innerHTML = `<table class="m2t"><tr><th>jt per m² tanah</th><th>lot</th><th>median</th><th>rata-rata</th></tr>
+    <tr class="dki"><td>Seluruh DKI</td><td>${M.dki.n}</td><td>${jt1(M.dki.med)}</td><td>${jt1(M.dki.mean)}</td></tr>
+    ${[...M.kota].sort((a, b) => a.med - b.med).map(k => `<tr><td>${esc(k.k)}</td><td>${k.n}</td><td>${jt1(k.med)}</td><td>${jt1(k.mean)}</td></tr>`).join("")}</table>
+    <div class="hint">Nilai limit dibagi luas tanah, semua lot rumah DKI yang pernah tayang ${esc(M.sejak)} sampai ${esc(M.sampai)}
+      (semua harga, lelang ulang dihitung sekali). Bangunan ikut di dalamnya karena LB tidak dicantumkan. Ini harga minimal,
+      bukan harga menang. Tiap lot dibanding median lot lain di kecamatannya (minimal 8 lot), kalau tidak cukup dengan kotanya.
+      Pilih "Warna titik lot" di Filter untuk melihatnya di peta.</div>
+    ${M.ulang && M.ulang.med_pct != null ? `<div class="hint">${M.ulang.n} properti dilelang ulang; ${M.ulang.berubah} berganti limit,
+      median ${M.ulang.med_pct}% dari lelang pertama yang tercatat.</div>` : ""}`;
+}
 
 // ---------- sekolah ----------
 const CAKUP = new Set(SEK.cakupan || []);
@@ -355,8 +390,8 @@ $("reg").innerHTML = KOTA.map(k => `<label class="chk"><input type="checkbox" da
 $("reg").addEventListener("change", e => { const k = e.target.dataset.k; if (e.target.checked) excl.delete(k); else excl.add(k); store.set("excl", [...excl]); render(); });
 
 // ---------- filter ----------
-const F = ["f_rumah","f_tanah","f_prio","f_jw","f_tm","f_pasar","f_tanahmax","f_lmin","f_lmax","f_prem","f_kas","f_lt","f_days","f_new","f_bj","f_hi","f_shm","f_loc","f_q","sort"];
-const DEF = { f_rumah:true, f_tanah:true, f_prio:"AB", f_pasar:"2000", f_tanahmax:"500", f_loc:true, sort:"prio" };
+const F = ["f_rumah","f_tanah","f_prio","f_jw","f_tm","f_pasar","f_tanahmax","f_lmin","f_lmax","f_prem","f_kas","f_lt","f_days","f_new","f_m2","f_warna","f_bj","f_hi","f_shm","f_loc","f_q","sort"];
+const DEF = { f_rumah:true, f_tanah:true, f_prio:"AB", f_pasar:"2000", f_tanahmax:"500", f_loc:true, f_warna:"prio", sort:"prio" };
 const val = id => { const e = $(id); return e.type === "checkbox" ? e.checked : e.value; };
 const num = id => { const v = parseFloat(val(id)); return isNaN(v) ? null : v; };
 function setDefaults() { for (const id of F) { const e = $(id); const d = DEF[id];
@@ -382,6 +417,7 @@ function passes(h, skipKota=false) {
   if (num("f_lt") !== null && (h.lt || 0) < num("f_lt")) return false;
   if (num("f_days") !== null && h.sisa_hari < num("f_days")) return false;
   if (num("f_new") !== null && (Date.now() - new Date(h.baru).getTime()) / 864e5 > num("f_new")) return false;
+  const fm = val("f_m2"); if (fm && !(fm === "jauh" ? m2Kat(h) === "jb" : ["jb", "b"].includes(m2Kat(h)))) return false;
   if (val("f_bj") && h.bj && h.bj.tot > 0) return false;
   if (val("f_hi") && nHi(h)) return false;
   if (val("f_shm") && !/SHM|MILIK/i.test(h.sert || "")) return false;
@@ -393,6 +429,7 @@ const SORTS = {
   prio: (a, b) => a.prio.localeCompare(b.prio) || (b.dki - a.dki) || a.skor - b.skor,
   limit: (a, b) => a.limit - b.limit, kas: (a, b) => kas(a) - kas(b),
   disk: (a, b) => (a.vs_pasar ?? 9) - (b.vs_pasar ?? 9),
+  m2: (a, b) => (a.m2 ? a.m2.v / a.m2.med : 9) - (b.m2 ? b.m2.v / b.m2.med : 9),
   batas: (a, b) => a.batas.localeCompare(b.batas), views: (a, b) => (a.views ?? 1e9) - (b.views ?? 1e9),
   baru: (a, b) => b.baru.localeCompare(a.baru) || a.skor - b.skor,
   sdn: (a, b) => (a._sdn?.m ?? 1e9) - (b._sdn?.m ?? 1e9) || a.skor - b.skor,
@@ -409,6 +446,7 @@ function hoverHtml(h) {
     <div class="hb"><b>${rp(h.limit)}</b> <span class="m">${h.kat}${h.lt ? ` · LT ${h.lt} m²` : ""}</span>
     <div>${esc(where(h))}</div><div class="m">${reach(h)}</div>
     <div class="m">kas ±${rp(kas(h))}${h.pasar ? ` · pasar ±${rp(h.pasar.est)}` : ""} · setor s/d ${esc(h.batas)}</div>
+    ${h.m2 ? `<div>${m2Dot(h)}${jt1(h.m2.v)} jt/m² · ${pctTxt(h.m2)} median lelang ${esc(h.m2.g)}</div>` : ""}
     ${h._sdn ? `<div class="m">SD negeri terdekat ${kmTxt(h._sdn.m)}${h._fav ? ` · sekolah favorit ${kmTxt(h._fav.m)}` : ""}</div>` : ""}
     <div>${riskSum(h) || "<span class='m'>tidak ada risiko tinggi/sedang tercatat</span>"}</div><div class="m">klik untuk detail</div></div></div>`;
 }
@@ -424,6 +462,9 @@ function popupHtml(h) {
       <tr><td>Nilai limit</td><td><b style="font-size:14px">${rp(h.limit)}</b> · jaminan ${rp(h.jam)} (${Math.round(100 * h.jam / h.limit)}%)</td></tr>
       <tr><td>Kas tunai</td><td><b>±${rp(kas(h))}</b> <span class="m">= harga ${rp(p)}${premium() ? ` (limit +${Math.round(premium() * 100)}%)` : ""} + bea 2% + BPHTB ${rp(bphtb)} + 1% lain</span></td></tr>
       ${h.pasar ? `<tr><td>Pasar (iklan)</td><td>±${rp(h.pasar.est)} <span class="m">(${rp(h.pasar.p25)}–${rp(h.pasar.p75)}, ${h.pasar.n} iklan rumah123 ≤ ${h.pasar.r} km, LT mirip) → limit ${Math.round(100 * h.vs_pasar)}%</span></td></tr>` : ""}
+      ${h.m2 ? `<tr><td>Harga/m²</td><td>${m2Dot(h)}<b>${jt1(h.m2.v)} jt/m² tanah</b>, ${pctTxt(h.m2)} median lelang ${esc(h.m2.g)} (${jt1(h.m2.med)} jt)
+        <span class="m">Pembanding ${h.m2.n} lot rumah sejak ${esc(META.m2?.sejak || "")}, separuh di antara ${jt1(h.m2.p25)} dan ${jt1(h.m2.p75)} jt/m²,
+        ${{ jb:"lot ini termasuk ¼ termurah", ja:"lot ini termasuk ¼ termahal" }[m2Kat(h)] || "lot ini masih di rentang tengah"}. Dari nilai limit, bangunan ikut dihitung.</span></td></tr>` : ""}
       <tr><td>Jadwal</td><td>setor jaminan s/d <b>${esc(h.batas)}</b> (${h.sisa_hari} hari) · lelang ditutup ${esc(h.tutup)}</td></tr>
       <tr><td>Tanah</td><td>${h.lt ? `LT ${h.lt} m²` : "?"}${h.bidang > 1 ? ` · ${h.bidang} bidang` : ""} · ${esc(h.sert || "sertifikat ?")}${bk && bk.lb ? ` · LB ${bk.lb} m² (booklet)` : ""}</td></tr>
       <tr><td>Alamat</td><td>${esc(h.alamat).slice(0, 260)}</td></tr>
@@ -442,12 +483,14 @@ let visible = [];
 function render() {
   const o = {}; for (const id of F) o[id] = val(id); store.set("filters", o);
   lotLayer.clearLayers();
+  if (legendDiv) legendDiv.innerHTML = legendHtml();
+  const warnaM2 = val("f_warna") === "m2";
   visible = LOTS.filter(h => passes(h)).sort(SORTS[val("sort")] || SORTS.prio);
   for (const h of visible) {
     if (!h.lat) continue;
     const hi = nHi(h) > 0;
     h._m = new Shape([h.lat, h.lon], { radius:h.prio === "A" ? 7 : 6, shape:h.kat === "Tanah" ? "tri" : null,
-      color:hi ? "#dc2626" : "#fff", weight:hi ? 2.5 : 1.5, fillColor:PCOL[h.prio], fillOpacity:0.95 });
+      color:hi ? "#dc2626" : "#fff", weight:hi ? 2.5 : 1.5, fillColor:warnaM2 ? M2COL[m2Kat(h) || "none"] : PCOL[h.prio], fillOpacity:0.95 });
     if (h.kat === "Rumah") h._m._updatePath = L.CircleMarker.prototype._updatePath;   // rumah = bulatan biasa
     h._m.bindPopup(() => popupHtml(h), { maxWidth:400, maxHeight:Math.min(560, innerHeight - 90) })
       .bindTooltip(() => hoverHtml(h), { direction:"top", offset:[0, -8], opacity:1, className:"hov-tip" })
@@ -465,7 +508,7 @@ function render() {
     li.innerHTML = `${thumb(h, 200) ? `<img src="${esc(thumb(h, 200))}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<img alt="">`}
       <div class="b"><div class="p">${tag(h)}${rp(h.limit)} <span class="s">${h.kat === "Tanah" ? "tanah · " : ""}${h.lt ? `LT ${h.lt}` : ""} · kas ±${rp(kas(h))}</span></div>
       <div class="s">${esc(where(h))}</div><div class="s">${reach(h)}${reach(h) ? " · " : ""}setor s/d ${esc(h.batas)}${h._sdn ? ` · SDN ${kmTxt(h._sdn.m)}` : ""}</div>
-      <div class="s">${riskSum(h)}${h.baru === META.run ? ` · <b>baru</b>` : ""}</div></div>`;
+      <div class="s">${h.m2 ? `${m2Dot(h)}${jt1(h.m2.v)} jt/m², ${pctTxt(h.m2)} median${riskSum(h) ? " · " : ""}` : ""}${riskSum(h)}${h.baru === META.run ? ` · <b>baru</b>` : ""}</div></div>`;
     li.onclick = () => { if (h._m) { map.setView([h.lat, h.lon], Math.max(map.getZoom(), 15)); h._m.openPopup(); } else window.open(h.u, "_blank");
       $("side").classList.remove("open"); };
     ul.appendChild(li);
@@ -476,11 +519,13 @@ for (const id of F) { const e = $(id); e.addEventListener(e.type === "text" || e
 $("reset").onclick = () => { setDefaults(); excl.clear(); store.set("excl", []); for (const c of $("reg").querySelectorAll("input")) c.checked = true; render(); };
 $("csv").onclick = () => {
   const head = ["prioritas","kategori","nilai_limit","uang_jaminan","kas_tunai","perkiraan_pasar","batas_setor","lelang_ditutup","lt","sertifikat","kelurahan","kecamatan","kota","km_tol_jw","menit_manggala","rute",
-    "sd_negeri_terdekat","km_sd_negeri","sekolah_favorit_terdekat","km_sekolah_favorit","penjual","views","risiko","alamat","url"];
+    "sd_negeri_terdekat","km_sd_negeri","sekolah_favorit_terdekat","km_sekolah_favorit",
+    "harga_per_m2_tanah","median_m2_pembanding","pembanding_m2","jumlah_lot_pembanding","selisih_vs_median_pct","penjual","views","risiko","alamat","url"];
   const qq = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const km1 = x => x ? (x.m / 1000).toFixed(1) : "";
   const rows = visible.map(h => [h.prio, h.kat, h.limit, h.jam, Math.round(kas(h)), h.pasar?.est, h.batas, h.tutup, h.lt, h.sert, h.kel, h.kec, kotaName(h.kota), h.jw, h.tm, h.tm_rute,
     h._sdn?.s.nm, km1(h._sdn), h._fav?.s.nm, km1(h._fav),
+    h.m2?.v, h.m2?.med, h.m2?.g, h.m2?.n, h.m2?.pct,
     h.penjual, h.views, h.risiko.filter(r => r[0] !== "info").map(r => `[${r[0]}] ${r[1]}`).join(" | "), h.alamat, h.u].map(qq).join(","));
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + [head.map(qq).join(","), ...rows].join("\n")], { type:"text/csv" }));
   a.download = "lelang_terfilter.csv"; a.click();
