@@ -39,6 +39,12 @@ The page itself is in Indonesian, because the source data, addresses and auction
   school and the nearest ranked school. Checkboxes choose the levels, public schools only, or ranked schools only.
   A ring marks a school ranked in UTBK 2022 or TKA SMP 2026, or one often recommended on Threads. Those rankings
   only cover East Jakarta and western Bekasi, so schools elsewhere have no ring.
+- Price per m² of land for Jakarta houses: the reserve price divided by the land size, compared with the median of
+  other Jakarta house auctions in the same kecamatan (at least 8 lots), or the same city when there are fewer. The
+  history covers every Jakarta house lot seen since 30 October 2026, at any price, with re-auctioned houses counted
+  once. The hover, popup and list show how far a lot sits above or below that median, and the dot color can be
+  switched to it: dark green for the cheapest quarter, light green below the median, yellow above it, brown for the
+  most expensive quarter. A side panel lists the median and mean per city.
 - Lots whose deposit deadline has passed are hidden by the page itself, counted from the viewer's date, so the map
   stays clean between data refreshes.
 - Works on a phone and follows the system light or dark theme.
@@ -49,9 +55,10 @@ Category, priority, distance to the toll gate or minutes to Manggala (either one
 reserve price range, an assumed winning bid above the reserve (to recalculate cash), maximum cash, minimum land
 size, days left before the deposit deadline, recently added lots, hide flooded RTs, hide high-risk lots, SHM only,
 free text and city. The priority filter starts at A + B, the area around the Jatiwaringin toll gate and the lots
-with a short commute to Manggala. Lots can also be sorted by the nearest public primary school or the nearest
-ranked school. Filters are remembered in the browser. The visible lots can be downloaded as CSV, with the nearest
-schools included.
+with a short commute to Manggala. Lots can also be sorted by the nearest public primary school, the nearest
+ranked school, or the cheapest price per m² against nearby auctions, and filtered to lots below that median.
+Filters are remembered in the browser. The visible lots can be downloaded as CSV, with the nearest schools and the
+price per m² comparison included.
 
 ## How the data was built
 
@@ -74,6 +81,11 @@ schools included.
    Ministry of Religious Affairs school list published by datawan-labs. Rankings come from the companion
    [school map](https://hudiyaresa.github.io/nearby-school-listings/). Schools whose coordinates the dataset flags
    as uncertain get a dashed outline.
+9. **Price per m²**: every Jakarta house lot the scraper has seen is kept in a local cache, including lots above the
+   map's price limit, because finished lots disappear from lelang.go.id (their pages return 404). Each lot on the map
+   is compared with the median reserve price per m² of the other lots in its kecamatan, then its city, then all of
+   Jakarta. Grouping by total price was left out on purpose, since expensive lots sit in expensive areas and the
+   comparison would go in circles. Land size classes were tried and dropped, because they showed no consistent effect.
 
 ## Estimates and their limits
 
@@ -82,6 +94,11 @@ schools included.
 - School distances are straight lines from that same kelurahan center. Bekasi and West Java rank school
   applicants by straight-line distance, while Jakarta uses RT and kelurahan zones, so check the zoning rules of
   the school you have in mind.
+- Price per m² uses the reserve price, not the winning bid, which the portal does not publish. The building is
+  included, since building size is not listed, so a two-story house on a small plot looks expensive per m². Until
+  10 December only lots under Rp 2 billion had their kecamatan recorded, so kecamatan medians in expensive areas lean
+  low. A lot far below its median usually has a reason (a partial right, a narrow alley, a dispute, a damaged
+  building), and lots more than 60% below get a note saying so.
 - The market value comes from asking prices, which usually sit above sale prices, and it ignores the building.
   Treat it as a rough upper bound. Land plots get no market estimate.
 - Occupancy, building size, rooms and carport are not published on lelang.go.id. Visit the property and ask the
@@ -97,7 +114,7 @@ data/lelang.js      open auction lots with location, estimates and risk notes
 data/osm.js         stations, BRT stops and toll gates (OpenStreetMap)
 data/banjir_rt.js   Jakarta flood history per RT (BPBD), loaded only when the layer is on
 data/sekolah.js     schools within 3 km of priority A and B lots, with rankings where known
-data/meta.js        build date and reference points
+data/meta.js        build date, reference points and the Jakarta price per m² summary
 ```
 
 ## Run locally
